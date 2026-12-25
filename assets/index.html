@@ -27,6 +27,10 @@
     .checks { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:14px; }
     .check { padding:12px; border:1px solid var(--line); border-radius:12px; color:var(--muted); }
     .check strong { display:block; color:var(--mint); margin-bottom:3px; }
+    .controls { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+    button { border:1px solid var(--line); background:#18232d; color:var(--text); border-radius:10px; padding:10px 13px; font:600 13px ui-monospace, monospace; cursor:pointer; }
+    button:hover { border-color:var(--mint); color:var(--mint); }
+    #gate-result { color:var(--muted); margin:14px 0 0; }
     a { color:var(--mint); }
     @media (max-width:760px) { header { display:block; } .status { display:inline-block; margin-top:20px; } .wide,.side { grid-column:1/-1; } .timeline,.checks { grid-template-columns:1fr; } }
   </style>
@@ -59,6 +63,17 @@
         <div class="checks" id="checks"></div>
       </div>
       <div class="card full">
+        <div class="label">Scoped adapter control</div>
+        <p class="lede" style="font-size:14px">Pause applies only to this local treasury path. It cannot revoke a transaction another fee source already holds.</p>
+        <div class="controls">
+          <button data-action="pause">Pause ordinary requests</button>
+          <button data-action="ordinary">Try ordinary request</button>
+          <button data-action="closeout">Admit one closeout permit</button>
+          <button data-action="resume">Resume adapter</button>
+        </div>
+        <p id="gate-result">Adapter state loading…</p>
+      </div>
+      <div class="card full">
         <div class="label">Public transaction</div>
         <p><a id="explorer" href="#" target="_blank" rel="noreferrer">Open in Stellar Expert</a></p>
         <div class="label">Outer hash</div><p class="mono" id="outer">—</p>
@@ -81,6 +96,15 @@
       const checks = [['Result + metadata', p.result_meta_present], ['Agent absent', p.agent_absent_after], ['Source fields absent', p.source_absent], ['Sponsor paid', p.fee_source === p.sponsor]];
       document.getElementById('checks').innerHTML = checks.map(([name, ok]) => `<div class="check"><strong>${ok ? 'PASS' : 'REVIEW'}</strong>${name}</div>`).join('');
     }).catch(() => set('status','EVIDENCE UNAVAILABLE'));
+    const gateResult = document.getElementById('gate-result');
+    const callGate = async (action) => {
+      const path = action === 'pause' ? '/api/pause' : action === 'resume' ? '/api/resume' : `/api/request/${action}`;
+      const response = await fetch(path, { method: 'POST' });
+      const body = await response.json();
+      gateResult.textContent = `${body.decision} · paused=${body.state.paused} · closeout_consumed=${body.state.closeout_consumed}`;
+    };
+    document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => callGate(button.dataset.action)));
+    fetch('/api/state').then(r => r.json()).then(state => { gateResult.textContent = `ready · paused=${state.paused} · closeout_consumed=${state.closeout_consumed}`; });
   </script>
 </body>
 </html>

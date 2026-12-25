@@ -1,14 +1,45 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use sponsorsafe::gate::{Decision, Gate, RequestKind};
 
 const INDEX: &str = include_str!("../assets/index.html");
 const PROOF_PATH: &str = "artifacts/live-proof.json";
+const GATE_PATH: &str = "permit-store/gate.json";
 
 fn proof_json() -> String {
     fs::read_to_string(PROOF_PATH).unwrap_or_else(|_| {
         r#"{"verification":"unavailable","message":"Run the disposable testnet helper first."}"#.to_string()
     })
+}
+
+fn proof_verified() -> bool {
+    let proof = proof_json();
+    proof.contains("\"verification\": \"verified\"")
+        && proof.contains("\"result_meta_present\": true")
+        && proof.contains("\"agent_absent_after\": true")
+}
+
+fn load_gate() -> Gate {
+    let verified = proof_verified();
+    let Ok(state) = fs::read_to_string(GATE_PATH) else { return Gate::new(verified) };
+    Gate::from_state(state.contains("\"paused\":true"), state.contains("\"closeout_consumed\":true"), verified)
+}
+
+fn persist_gate(gate: Gate) {
+    let _ = fs::create_dir_all("permit-store");
+    let temp = format!("{GATE_PATH}.tmp");
+    if fs::write(&temp, gate.json()).is_ok() { let _ = fs::rename(temp, GATE_PATH); }
+}
+
+fn decision_name(decision: Decision) -> &'static str {
+    match decision {
+        Decision::AllowedOrdinary => "allowed_ordinary",
+        Decision::DeniedPaused => "denied_paused",
+        Decision::AllowedCloseout => "allowed_closeout_permit",
+        Decision::DeniedCloseoutConsumed => "denied_closeout_consumed",
+        Decision::DeniedUnverified => "denied_unverified_proof",
+    }
 }
 
 fn response(status: &str, content_type: &str, body: &str) -> Vec<u8> {
@@ -19,14 +50,21 @@ fn response(status: &str, content_type: &str, body: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-fn handle(mut stream: TcpStream) {
+fn handle(mut stream: TcpStream, gate: &mut Gate) {
     let mut buffer = [0u8; 4096];
     let Ok(size) = stream.read(&mut buffer) else { return };
     let request = String::from_utf8_lossy(&buffer[..size]);
-    let path = request.lines().next().and_then(|line| line.split_whitespace().nth(1)).unwrap_or("/");
-    let (status, content_type, body) = match path {
-        "/" | "/index.html" => ("200 OK", "text/html; charset=utf-8", INDEX.to_string()),
-        "/api/proof" => ("200 OK", "application/json; charset=utf-8", proof_json()),
+    let mut request_line = request.lines().next().unwrap_or("GET / HTTP/1.1").split_whitespace();
+    let method = request_line.next().unwrap_or("GET");
+    let path = request_line.next().unwrap_or("/");
+    let (status, content_type, body) = match (method, path) {
+        ("POST", "/api/pause") => { gate.pause(); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"paused\",\"state\":{}}}", gate.json())) }
+        ("POST", "/api/resume") => { gate.resume(); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"resumed\",\"state\":{}}}", gate.json())) }
+        ("POST", "/api/request/ordinary") => { let decision = gate.decide(RequestKind::Ordinary); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"{}\",\"state\":{}}}", decision_name(decision), gate.json())) }
+        ("POST", "/api/request/closeout") => { let decision = gate.decide(RequestKind::Closeout); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"{}\",\"state\":{}}}", decision_name(decision), gate.json())) }
+        ("GET", "/api/state") => ("200 OK", "application/json; charset=utf-8", gate.json()),
+        ("GET", "/") | ("GET", "/index.html") => ("200 OK", "text/html; charset=utf-8", INDEX.to_string()),
+        ("GET", "/api/proof") => ("200 OK", "application/json; charset=utf-8", proof_json()),
         _ => ("404 Not Found", "text/plain; charset=utf-8", "Not found".to_string()),
     };
     let _ = stream.write_all(&response(status, content_type, &body));
@@ -34,10 +72,11 @@ fn handle(mut stream: TcpStream) {
 
 fn serve(bind: &str) -> std::io::Result<()> {
     let listener = TcpListener::bind(bind)?;
+    let mut gate = load_gate();
     println!("SponsorSafe console: http://{bind}");
     println!("Evidence endpoint: http://{bind}/api/proof");
     for stream in listener.incoming() {
-        if let Ok(stream) = stream { handle(stream); }
+        if let Ok(stream) = stream { handle(stream, &mut gate); }
     }
     Ok(())
 }

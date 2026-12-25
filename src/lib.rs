@@ -6,4 +6,5 @@
 //! evidence; the offline fixture is never labelled as testnet evidence.
 
 pub mod tx;
+pub mod gate;
 
