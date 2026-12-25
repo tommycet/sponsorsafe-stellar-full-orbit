@@ -1,0 +1,48 @@
+## Verdict: **B, with two explicitly different exits**
+
+Build a **cooperative sponsored-account decommission compiler**, not an agent kill-switch. Treasury pause is only the entry gate: Stellar’s delegate-spending guide, updated **2026-12-16**, says stopping a zero-XLM agent means declining its next fee-bump. It also warns that revoking sponsorship from a zero-XLM account or trustline fails with `LowReserve`. Another fee payer can still wrap a valid signed inner transaction, so “pause” must never be marketed as global containment.
+
+### The two exits are not interchangeable
+
+**1. Decommission — preferred v1 path.**
+In one agent-signed inner transaction, fee-bumped by the treasury:
+
+1. Sweep the exact USDC balance to an approved destination with a trustline.
+2. `ChangeTrust(limit=0)` to remove the now-empty trustline.
+3. `AccountMerge` to the treasury.
+
+No top-up and no `RevokeSponsorship`. Merge is blocked by non-signer subentries, while signers are removed automatically. Being sponsored is not a blocker; sponsoring others, `numSponsoring > 0`, is. Removing the trustline and merging the account should release three base reserves—account 2 + trustline 1, currently **1.5 XLM** of sponsor liability. That follows the minimum-balance formula `(2 + numSubEntries + numSponsoring − numSponsored) × baseReserve`.
+
+Authority is the catch: sweeping/removing requires agent authorization, and merge requires its high threshold unless the operator deliberately retained sufficient signer weight. Without that authority, the correct terminal state is **“paused on our path; closeout blocked—agent signature required,”** not a fabricated recovery plan.
+
+**2. Graduate/detach — sponsor-only, but leaves a live funded agent.**
+Atomically combine a treasury top-up of exactly the post-revoke minimum with sponsor-signed revocation of the trustline and account sponsorship. Sponsors may revoke existing entries without involving the beneficiary. Atomicity prevents the agent spending the top-up before revocation lands. But afterward it owns a normally funded account and can pay its own fees. This is sponsor exit or graduation, never incident response for a compromised agent.
+
+Unknown offers, data entries, extra trustlines, claimable balances, `numSponsoring > 0`, stale state, or balance drift must fail closed.
+
+### Required testnet evidence
+
+Prove, with hashes and before/after ledger reads:
+
+- Sponsored account + USDC trustline, agent at 0 XLM, sponsor liability +3 reserves.
+- Treasury fee-bump succeeds; after pause, the controlled adapter refuses the next submission.
+- Naive revoke preflight returns `LowReserve`.
+- Atomic sweep → trustline removal → merge succeeds **without top-up or revoke**; USDC arrives, agent disappears, sponsor `numSponsoring` falls by exactly 3.
+- A separate graduation fixture proves top-up + revokes leaves the account alive.
+- Negative cases: nonzero trustline, agent sponsoring another entry, tampered approval, stale snapshot, and missing agent signature.
+
+### Wedge and guarantees
+
+SignerReach Reserve already does pure reserve/fee preflight for signer changes, with testnet evidence, but explicitly excludes trustlines, sponsorship operations, and fee-bumps. Therefore generic reserve preflight is not novel. The wedge is **cross-entry authority analysis, ordered decommission compilation, controlled fee-bump admission, execution, and independently verifiable proof**.
+
+Cavos Reserve is verified as paying reserves/fees during activation, not performing sponsored-account closeout. I could not verify ReserveOps’ claimed limitations in search on **2026-12-25**, so do not pitch against it as fact.
+
+SponsorSafe can guarantee—assuming a linearizable pause check/sign/submit path and no pre-signed queued fee-bumps—that its treasury will not newly fee-bump a paused agent, and that an approved closeout either executes atomically as reviewed or fails. It cannot guarantee global freezing, recovery from a lost/uncooperative agent key, or release of reserves attached to unknown entries.
+
+### Score and positioning
+
+**72/100:** working product **24/30**, innovation **17/25**, market fit **14/25**, code quality **17/20**. Finalist-credible and possibly winnable with flawless testnet proof; outright win is unlikely without operator evidence. Startup-credible as a lifecycle-control wedge inside provisioning/fee-bump infrastructure, not yet as a standalone venture.
+
+**Exact one-sentence product:** “SponsorSafe stops a sponsored zero-XLM agent on your treasury’s fee-bump path and compiles its cooperative, atomic sweep–trustline-removal–account-merge closeout, proving the sponsor’s reserve liability was released.”
+
+**60-second demo:** 0–10s show 0-XLM agent and 1.5-XLM sponsor liability; 10–20s submit a treasury fee-bumped USDC payment; 20–30s pause and show the next controlled submission denied, while stating the boundary; 30–40s show naive revoke failing preflight with `LowReserve`; 40–52s approve and execute sweep → trustline removal → merge; 52–60s independently verify the hash, missing agent account, swept USDC, and sponsor liability reduced by three reserves.

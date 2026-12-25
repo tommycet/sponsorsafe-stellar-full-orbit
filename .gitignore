@@ -1,0 +1,9 @@
+target/
+.env
+*.secret
+testnet-secrets/
+permit-store/
+.superpowers/sdd/
+*.xdr
+*.key
+*.pem

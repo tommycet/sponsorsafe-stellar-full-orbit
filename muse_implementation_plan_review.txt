@@ -1,0 +1,67 @@
+## Verdict
+
+**Build it, but shrink the architecture and move the testnet spike before every abstraction.** The atomic closeout is plausible; the largest risks are Rust classic-transaction tooling, fixture provisioning, snapshot completeness, and proof/meta parsing—not the three operations themselves.
+
+There is no single official “Stellar Rust SDK” for this: SDF maintains `stellar-xdr` and `stellar-strkey`, while classic transaction-building/RPC support is split across other crates ([SDK list, updated 2026-11-03](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Ftools%2Fsdks%2Fclient-sdks&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)). Assume you will assemble XDR, StrKey, Ed25519 signing, and JSON-RPC yourself until the spike proves otherwise.
+
+### Protocol corrections
+
+- **Fees:** Set inner fee exactly `100 × operation_count`. A fee-bump counts as another operation; its total fee must cover the network minimum for `n+1` operations and at least the inner fee **per operation** ([fee-bump guide, Dec 2026](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Fbuild%2Fguides%2Ftransactions%2Ffee-bump-transactions&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)). Thus three operations imply inner `300`, outer minimum `400`, before surge bidding. Rename `fee_bid` to `outer_fee_total`; a cap below that formula is impossible.
+- **Thresholds:** Payment and ChangeTrust are medium; AccountMerge is high. Require weight at least `max(medium, high)`, not merely high, because thresholds need not be monotonic. Sponsor outer signature must meet sponsor low threshold. Leftover signatures cause `TX_BAD_AUTH_EXTRA` ([signatures/multisig, Dec 2026](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Flearn%2Ffundamentals%2Ftransactions%2Fsignatures-multisig&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)).
+- **Canonical inner transaction:** transaction source and every operation source must be the agent; preferably operation sources are absent rather than explicitly repeated. Reject muxed accounts, memo, Soroban data/extensions, extra signers, `minSeqNum`, sequence-age/gap preconditions, and time bounds. Require sequence exactly `account.sequence + 1`.
+- **Ledger bounds:** validity is `minLedger <= ledger < maxLedger`; `maxLedger=0` means unbounded and must be rejected ([Stellar XDR](https://l.meta.ai/?u=https%3A%2F%2Fraw.githubusercontent.com%2Fstellar%2Fstellar-xdr%2Fcurr%2FStellar-transaction.x&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)).
+- **Merge/trustline:** Being sponsored does not block merge; sponsoring others or having non-signer subentries does ([operations, Dec 2026](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Flearn%2Ffundamentals%2Ftransactions%2Flist-of-operations&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)). `ChangeTrust(0)` fails unless balance plus buying liabilities is zero; selling liabilities also prevent sweeping the full balance ([change-trust codes, updated 2026-10-22](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Fdata%2Fapis%2Fhorizon%2Fapi-reference%2Ferrors%2Fresult-codes%2Foperation-specific%2Fchange-trust&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)).
+- **Snapshot completeness:** RPC `getLedgerEntries` fetches known keys but cannot enumerate an account’s entries ([RPC docs, Dec 2026](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Fdata%2Fapis%2Frpc%2Fapi-reference%2Fmethods%2FgetLedgerEntries&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)). Use Horizon for enumeration plus RPC raw entries, cross-check ledger sequence, and prove subentry arithmetic: expected trustline plus extra signers must equal `numSubEntries`; otherwise fail closed. Claimable-balance claimant status still needs Horizon enumeration or must be removed from claims.
+- **Unknown/external:** Poll the **inner hash**; RPC/Horizon find whichever fee-bump included it, and anyone holding the signed inner transaction can wrap it ([submission guide, updated 2026-12-17](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Fbuild%2Fguides%2Ftransactions%2Fsubmit-transaction-wait&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)). `NOT_FOUND` is unknown, not failure or expiry, especially given RPC’s roughly seven-day retention ([getTransaction, updated 2026-12-16](https://l.meta.ai/?u=https%3A%2F%2Fdevelopers.stellar.org%2Fdocs%2Fdata%2Fapis%2Frpc%2Fapi-reference%2Fmethods%2FgetTransaction&h=AUBPpZJk9nBxf3XODkHapcASAXsvWd8gHOiKxgNUtxY-RbfRQLDsaHK-zoMoYRbIzAiOjxtSwfpW-UWa2gL6E9oYidIQWMXbNTtTb-lNzSLCZCwd-uwCQqYLEcSU6UA-dbhHfw)).
+
+## Ordered implementation plan
+
+Single Cargo package, one binary, embedded static HTML/vanilla JS. Modules: `core`, `tx`, `rpc`, `store`, `gate`, `http`, `main`. Cut React/Vite/TypeScript, Playwright, generic traits, separate signer processes, and most CLI commands.
+
+| # | Task/files/interfaces | Gate |
+| --- | --- | --- |
+| 1 | **Spike:** `src/bin/spike.rs`, `src/tx.rs`; env-supplied disposable keys; build/sign/submit Payment→ChangeTrust(0)→AccountMerge and fetch result/meta. Provision fixture with Stellar CLI or another known-good tool, not product code. | **Hard go/no-go:** included testnet closeout, agent absent, sponsor `numSponsoring` falls by expected units. If not by ~hour 8, stop UI and revise claim. |
+| 2 | **Core model:** `src/core.rs`; raw-entry snapshot, blockers, reserve math, planner. Hash raw XDR/entry bytes with domain separators, not ad-hoc JSON. | Table tests reject every unsupported shape; zero/nonzero plans exact. |
+| 3 | **Transaction validation:** `src/tx.rs`; decode inner/outer, verify sources, ops, asset, amount, sequence, bounds, fees, signature weights/hints, no extras. | Golden XDR plus one-field mutation table all fail. |
+| 4 | **Ledger adapter:** `src/rpc.rs`; Horizon enumeration, RPC entries/latest ledger/getTransaction/sendTransaction. One concrete client; fake only at HTTP transport boundary. | Fixture snapshot reproducible; mismatched Horizon/RPC ledger fails. |
+| 5 | **Permit store/gate:** `src/store.rs`, `src/gate.rs`; one mutex, process-lifetime exclusive lock, temp-write→fsync→rename→directory-fsync, checksum/version. | Crash/reload at every state; ordinary paused request denied; exact permit admitted once. |
+| 6 | **Proof:** `src/core.rs`; verify envelope/result/meta/final raw entries. | Tampering amount, fee source, sponsor counters, final state, network, or bounds fails. |
+| 7 | **Console/API:** `src/http.rs`, `assets/index.html`; fixture and live modes, pause, preview, submit, proof. CLI only `serve`, `demo-fixture`, `proof-verify`. | One localhost port; offline fixture completes; labels cannot say “verified” for fixture/simulated. |
+| 8 | **Rehearsal/package:** README, proof bundle, demo script, fresh fixture. | Cold run plus recorded hashes; feature freeze with at least 12 hours left. |
+
+Permit states should be:
+
+`Prepared → Reserved → Signed → DispatchingUnknown → IncludedOwn | IncludedExternal | IncludedFailed | Expired`
+
+`Submitted` and `Unknown` are indistinguishable after a crash, so merge them. `Expired` requires latest ledger at least `maxLedger`, inner-hash lookup `NOT_FOUND`, and no retention ambiguity. Recovery may resubmit only persisted signed bytes; if crash occurs after signing but before persistence, re-signing the identical unsigned payload is acceptable only if the resulting envelope hash matches the reserved expectation. Duplicate submission must first lookup inner hash; `DUPLICATE`, `TRY_AGAIN_LATER`, and later `txBAD_SEQ` are not proof of failure.
+
+Proof must store pre/post raw account and trustline entries, base reserve, inclusion ledger, inner/outer envelopes, result, meta, and final-read ledger. Attribute payment from the envelope operation plus meta destination-trustline delta; actual fee and fee source from result/envelope; sponsorship from meta sponsor-account counter change. It cannot offline prove pause behavior, operator identity, snapshot completeness, or ledger authenticity without trusting an RPC/archive source. Call it a consistency bundle.
+
+## Mandatory test matrix
+
+- **Unit/table:** canonical; zero balance; extra trustline/offer/data/signer; pool trustline; `numSponsoring>0`; liabilities; unauthorized/maintain-liabilities/clawback trustline; destination missing/full/equal sponsor/agent; nonzero XLM; stale sequence/balance; wrong issuer/network; inconsistent `numSponsored`.
+- **Golden XDR:** nonzero three-op and zero two-op envelopes; exact hashes, sources absent, bounds, fees, operation order.
+- **Mutation:** each binding field, memo, muxed destination, explicit operation source, extra signer, duplicate/unused signature, medium threshold above high, outer fee `399` vs `400`, cap below bid.
+- **Fake adapter:** pause race; permit while paused; altered/replayed permit; external wrapper; own wrapper; included failure; timeout then success; `NOT_FOUND` before and after expiry.
+- **Crash:** after reserve, after sign, after dispatch, after inclusion before terminal persistence; corrupted/truncated store; second process lock refusal.
+- **Proof:** mutate every stored XDR and final entry; sponsor counter unchanged; destination delta differs; fee above cap; external fee source mislabeled own.
+- **Integration:** fixture HTTP flow and proof verification. Cut property/fuzz/mutation testing, broad browser tests, and most negative testnet cases.
+
+## Testnet acceptance checklist
+
+1. Fresh sponsor/agent/destination; agent exactly 0 XLM, one sponsored USDC trustline, expected `numSubEntries`, `numSponsored`, thresholds, liabilities.
+2. Ordinary fee-bumped USDC payment succeeds; inner/outer hashes and fee source recorded.
+3. Pause; new ordinary request denied locally, with non-global wording.
+4. Fresh snapshot; agent signs exact closeout; permit reserved before sponsor signing.
+5. Submit while paused; poll inner hash; included envelope is sponsor’s wrapper.
+6. Result shows fee-bump inner success and all operation successes; meta shows trustline/account deletion and sponsor counter decrease.
+7. Fresh RPC reads at/after inclusion: agent and trustline absent, destination balance increased exactly, sponsor minimum-balance requirement decreased by observed units × base reserve.
+8. Export and offline-verify bundle; publish hashes and sanitized fixture details.
+
+## Cuts, score, failure mode
+
+Cut live revoke execution, multisig demo fixture, generic account support, authenticated approvals, fleet views, hosted service, KMS/HSM, React, and separate agent/sponsor signer services. Keep agent-signed XDR import and sponsor key only in the local process environment/file.
+
+Conditional Full Orbit score: **66/100** if the live closeout and proof work—working product 24/30, innovation 16/25, market fit 12/25, code quality 14/20. Polished rehearsal could reach low 70s; fixture-only is below 45. Winability is **possible but not favored**, mainly because market validation is absent.
+
+Strongest failure mode: spending the first day assembling Rust XDR/signing and sponsored-fixture provisioning, leaving a technically impressive permit system wrapped around an unproven transaction.
