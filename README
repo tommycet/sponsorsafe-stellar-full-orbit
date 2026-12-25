@@ -1,0 +1,52 @@
+# SponsorSafe
+
+SponsorSafe is a focused Stellar treasury closeout demo. It uses the official
+Stellar SDK to provision a disposable Protocol 30 testnet fixture, build an
+agent-signed inner transaction, add a sponsor-only fee bump, and verify the
+public ledger evidence after inclusion.
+
+The winning moment is one atomic path:
+
+`Payment -> ChangeTrust(0) -> AccountMerge`
+
+The console then shows the exact USDC amount, public transaction hashes, actual
+fee, destination balance change, agent disappearance, and sponsor
+`numSponsoring` delta. The product boundary is explicit: agent cooperation is
+required, and SponsorSafe controls only its own treasury path.
+
+## Run
+
+Prerequisites: Rust stable and Node.js 22.12 or newer.
+
+```text
+npm ci
+cargo test --offline
+npm run verify
+npm run demo
+cargo run -- serve 127.0.0.1:8787
+```
+
+Open `http://127.0.0.1:8787` for the one-port console. The committed proof is
+public testnet evidence. To create a fresh disposable fixture, the helper writes
+secrets only to the ignored `testnet-secrets/` directory:
+
+```text
+npm run live:closeout -- provision
+npm run live:closeout -- closeout
+npm run verify
+```
+
+Never commit `testnet-secrets/`. The verifier decodes the included envelope XDR,
+checks the exact operation and asset fields, checks implicit operation sources,
+fee source, signatures, ledger bounds, result/meta presence, and confirms the
+agent account returns 404 after inclusion.
+
+## Verified artifact
+
+The current public testnet proof is in `artifacts/live-proof.json`:
+
+`https://stellar.expert/explorer/testnet/tx/05ca16abe8bd756c352cd666d76defb6f9d97e486da8ce8dc73fbede7feb3c26`
+
+The repository contains only project source, tests, runtime assets, lockfiles,
+the sanitized proof, and machine-readable project metadata. Research notes and
+review transcripts are intentionally excluded from the submission tree.

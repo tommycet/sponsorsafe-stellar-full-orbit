@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "A scoped treasury adapter that reconciles one cooperative sponsored-account closeout from public Stellar evidence.",
   "stack": {
-    "core": "Rust stable",
+    "core": "Rust stable policy primitives and one-port console",
     "live_adapter": "Node.js 22 + @stellar/stellar-sdk 17.5.0",
     "console": "single Rust HTTP listener with embedded HTML"
   },
@@ -19,9 +19,10 @@
     "network": "testnet",
     "protocol": 30,
     "operations": ["payment", "change_trust_zero", "account_merge"],
-    "outer_hash": "bbc2e64d1827c633bd86f2912863844fcb69e3f739f0628aa5aea4558b229e55",
-    "inner_hash": "816cca3a59046f6e684257d57313ec73623e41d0982335cd5a2fa26569f49d1a",
-    "explorer": "https://stellar.expert/explorer/testnet/tx/bbc2e64d1827c633bd86f2912863844fcb69e3f739f0628aa5aea4558b229e55",
+    "outer_hash": "05ca16abe8bd756c352cd666d76defb6f9d97e486da8ce8dc73fbede7feb3c26",
+    "inner_hash": "033cddd7cc17052b847ec03fe4800b7a2998c917222dfc7691887589fe370c96",
+    "explorer": "https://stellar.expert/explorer/testnet/tx/05ca16abe8bd756c352cd666d76defb6f9d97e486da8ce8dc73fbede7feb3c26",
+    "fee_bid_stroops": 400,
     "actual_fee_stroops": 400,
     "sponsor_num_sponsoring_delta": 3,
     "agent_absent_after": true

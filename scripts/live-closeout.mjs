@@ -169,10 +169,12 @@ async function closeout() {
   const innerTx = inner.build();
   innerTx.sign(fixture.agent);
   const operationCount = operations.length;
-  const outerFee = Math.max((operationCount + 1) * baseFee, Math.ceil(((operationCount + 1) * baseFee) / operationCount));
+  const innerFeePerOperation = Math.ceil(Number(innerTx.fee) / operationCount);
+  const outerFeePerOperation = Math.max(baseFee, innerFeePerOperation);
+  const outerFee = outerFeePerOperation * (operationCount + 1);
   const feeBump = TransactionBuilder.buildFeeBumpTransaction(
     fixture.sponsor.publicKey(),
-    String(outerFee),
+    String(outerFeePerOperation),
     innerTx,
     NETWORK,
   );
