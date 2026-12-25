@@ -16,7 +16,7 @@ impl SpikeConfig {
             if value.trim().is_empty() { return Err(TxError::InvalidInput(format!("{name} is empty"))); }
         }
         if self.max_fee_stroops == 0 { return Err(TxError::InvalidInput("max_fee_stroops must be positive".into())); }
-        if self.agent_public == self.destination || self.agent_public == self.sponsor_public { return Err(TxError::InvalidInput("agent, destination, and sponsor must be distinct".into())); }
+        if self.agent_public == self.destination || self.agent_public == self.sponsor_public || self.sponsor_public == self.destination { return Err(TxError::InvalidInput("agent, destination, and sponsor must be distinct".into())); }
         Ok(())
     }
 }
@@ -54,7 +54,7 @@ impl InnerTransaction {
         put_string(&mut out, &self.network_passphrase)?; put_string(&mut out, &self.source)?;
         out.extend(self.sequence.to_be_bytes()); out.extend(self.inner_fee_stroops.to_be_bytes()); out.extend(self.min_ledger.to_be_bytes()); out.extend(self.max_ledger.to_be_bytes()); out.push(self.operations.len() as u8);
         for (op, explicit_source) in self.operations.iter().zip(&self.operation_sources) {
-            if explicit_source.is_some() { return Err(TxError::InvalidInput("operation source must be absent".into())); }
+            if explicit_source.is_some() || op.source().is_some() { return Err(TxError::InvalidInput("operation source must be absent".into())); }
             match op {
                 Operation::Payment { asset_code, issuer, amount, destination, source } => { out.push(1); put_string(&mut out, asset_code)?; put_string(&mut out, issuer)?; put_string(&mut out, amount)?; put_string(&mut out, destination)?; put_optional_string(&mut out, source)?; }
                 Operation::ChangeTrust { asset_code, issuer, limit, source } => { out.push(2); put_string(&mut out, asset_code)?; put_string(&mut out, issuer)?; put_string(&mut out, limit)?; put_optional_string(&mut out, source)?; }
@@ -93,15 +93,20 @@ impl InnerTransaction {
         if self.format_version != 1 { return Err(TxError::InvalidInput("unsupported envelope version".into())); }
         if self.network_passphrase != config.network_passphrase { return Err(TxError::InvalidInput("network passphrase mismatch".into())); }
         if self.source != config.agent_public { return Err(TxError::InvalidInput("inner source is not the agent".into())); }
+        if self.sequence == 0 || self.inner_fee_stroops == 0 || self.inner_fee_stroops > config.max_fee_stroops { return Err(TxError::InvalidInput("sequence or inner fee is outside the acknowledged bound".into())); }
         if self.min_ledger == 0 || self.max_ledger <= self.min_ledger { return Err(TxError::InvalidInput("finite ledger bounds are required".into())); }
-        if self.operations.is_empty() || self.operations.len() != self.operation_sources.len() || self.operations.len() > 3 { return Err(TxError::InvalidInput("invalid closeout operation count".into())); }
+        if (self.operations.len() != 2 && self.operations.len() != 3) || self.operations.len() != self.operation_sources.len() { return Err(TxError::InvalidInput("closeout must contain two or three operations".into())); }
         if self.operations.iter().any(|op| op.source().is_some()) || self.operation_sources.iter().any(Option::is_some) { return Err(TxError::InvalidInput("closeout operations must use the inner source implicitly".into())); }
         if !matches!(self.operations.last(), Some(Operation::AccountMerge { .. })) { return Err(TxError::InvalidInput("AccountMerge must be final".into())); }
-        for op in &self.operations {
+        if self.operations.len() == 3 && !matches!(&self.operations[0], Operation::Payment { .. }) { return Err(TxError::InvalidInput("nonzero closeout must begin with Payment".into())); }
+        let trust_index = if self.operations.len() == 3 { 1 } else { 0 };
+        if !matches!(&self.operations[trust_index], Operation::ChangeTrust { .. }) { return Err(TxError::InvalidInput("ChangeTrust(0) must precede AccountMerge".into())); }
+        if !matches!(&self.operations[trust_index + 1], Operation::AccountMerge { .. }) { return Err(TxError::InvalidInput("AccountMerge must be final".into())); }
+        for (index, op) in self.operations.iter().enumerate() {
             match op {
-                Operation::Payment { asset_code, issuer, destination, amount, .. } if asset_code == "USDC" && issuer == &config.usdc_issuer && destination == &config.destination && !amount.trim().is_empty() => {}
-                Operation::ChangeTrust { asset_code, issuer, limit, .. } if asset_code == "USDC" && issuer == &config.usdc_issuer && limit == "0" => {}
-                Operation::AccountMerge { destination, .. } if destination == &config.destination => {}
+                Operation::Payment { asset_code, issuer, destination, amount, .. } if self.operations.len() == 3 && index == 0 && asset_code == "USDC" && issuer == &config.usdc_issuer && destination == &config.destination && valid_positive_usdc_amount(amount) => {}
+                Operation::ChangeTrust { asset_code, issuer, limit, .. } if index == trust_index && asset_code == "USDC" && issuer == &config.usdc_issuer && limit == "0" => {}
+                Operation::AccountMerge { destination, .. } if index == trust_index + 1 && destination == &config.destination => {}
                 _ => return Err(TxError::InvalidInput("unsupported operation in closeout plan".into())),
             }
         }
@@ -115,22 +120,27 @@ pub fn minimum_fee_bid(inner_operation_count: usize, base_fee: u64, inner_fee: u
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpikeEvidence { pub schema_version: String, pub inner_hash: String, pub outer_hash: String, pub inclusion_ledger: u32, pub result_code: String, pub payment_amount: Option<String>, pub actual_fee_stroops: u64, pub source_absent: bool, pub sponsor_before_num_sponsoring: u32, pub sponsor_after_num_sponsoring: u32 }
+pub struct SpikeEvidence { pub schema_version: String, pub verification: String, pub result_meta_present: bool, pub inner_hash: String, pub outer_hash: String, pub inclusion_ledger: u32, pub result_code: String, pub payment_amount: Option<String>, pub actual_fee_stroops: u64, pub source_absent: bool, pub sponsor_before_num_sponsoring: u32, pub sponsor_after_num_sponsoring: u32 }
 impl SpikeEvidence {
-    pub fn validate_success(&self) -> Result<(), EvidenceError> {
+    pub fn validate_fixture(&self) -> Result<(), EvidenceError> { self.validate_common(false) }
+    pub fn validate_success(&self) -> Result<(), EvidenceError> { self.validate_common(true) }
+    fn validate_common(&self, require_verified: bool) -> Result<(), EvidenceError> {
         if self.schema_version != "1.0" { return Err(EvidenceError::Missing("schema_version 1.0")); }
-        for (name, value) in [("inner_hash", &self.inner_hash), ("outer_hash", &self.outer_hash)] { if value.trim().is_empty() { return Err(EvidenceError::Missing(name)); } }
+        if require_verified && self.verification != "verified" { return Err(EvidenceError::Missing("verification=verified")); }
+        if !require_verified && self.verification != "simulated" { return Err(EvidenceError::Missing("verification=simulated")); }
+        if require_verified && !self.result_meta_present { return Err(EvidenceError::Missing("result_meta_present=true")); }
+        for (name, value) in [("inner_hash", &self.inner_hash), ("outer_hash", &self.outer_hash)] { if !is_hash(value) { return Err(EvidenceError::Missing(name)); } }
         if self.inclusion_ledger == 0 { return Err(EvidenceError::Missing("inclusion_ledger")); }
         if self.result_code != "tx_success" { return Err(EvidenceError::Result(self.result_code.clone())); }
         if !self.source_absent { return Err(EvidenceError::Missing("source_absent=true")); }
         if self.actual_fee_stroops == 0 { return Err(EvidenceError::Missing("actual_fee_stroops")); }
-        if self.sponsor_after_num_sponsoring >= self.sponsor_before_num_sponsoring { return Err(EvidenceError::SponsorAccounting); }
-        if let Some(amount) = &self.payment_amount { if amount.trim().is_empty() { return Err(EvidenceError::Missing("payment_amount")); } }
+        if self.sponsor_before_num_sponsoring != self.sponsor_after_num_sponsoring.saturating_add(3) { return Err(EvidenceError::SponsorAccounting); }
+        if self.payment_amount.as_deref().is_some_and(|amount| !valid_positive_usdc_amount(amount)) { return Err(EvidenceError::Missing("positive canonical payment_amount")); }
         Ok(())
     }
     pub fn public_json(&self) -> String {
         let amount = self.payment_amount.as_deref().map(json_quote).unwrap_or_else(|| "null".into());
-        format!("{{\n  \"schema_version\": \"{}\",\n  \"inner_hash\": \"{}\",\n  \"outer_hash\": \"{}\",\n  \"inclusion_ledger\": {},\n  \"result_code\": \"{}\",\n  \"payment_amount\": {},\n  \"actual_fee_stroops\": {},\n  \"source_absent\": {},\n  \"sponsor_before_num_sponsoring\": {},\n  \"sponsor_after_num_sponsoring\": {}\n}}", json_escape(&self.schema_version), json_escape(&self.inner_hash), json_escape(&self.outer_hash), self.inclusion_ledger, json_escape(&self.result_code), amount, self.actual_fee_stroops, self.source_absent, self.sponsor_before_num_sponsoring, self.sponsor_after_num_sponsoring)
+        format!("{{\n  \"schema_version\": \"{}\",\n  \"verification\": \"{}\",\n  \"result_meta_present\": {},\n  \"inner_hash\": \"{}\",\n  \"outer_hash\": \"{}\",\n  \"inclusion_ledger\": {},\n  \"result_code\": \"{}\",\n  \"payment_amount\": {},\n  \"actual_fee_stroops\": {},\n  \"source_absent\": {},\n  \"sponsor_before_num_sponsoring\": {},\n  \"sponsor_after_num_sponsoring\": {}\n}}", json_escape(&self.schema_version), json_escape(&self.verification), self.result_meta_present, json_escape(&self.inner_hash), json_escape(&self.outer_hash), self.inclusion_ledger, json_escape(&self.result_code), amount, self.actual_fee_stroops, self.source_absent, self.sponsor_before_num_sponsoring, self.sponsor_after_num_sponsoring)
     }
 }
 
@@ -147,6 +157,17 @@ impl<'a> Cursor<'a> {
 }
 fn json_escape(value: &str) -> String { value.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n") }
 fn json_quote(value: &str) -> String { format!("\"{}\"", json_escape(value)) }
+fn is_hash(value: &str) -> bool { value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()) }
+fn valid_positive_usdc_amount(value: &str) -> bool {
+    let mut parts = value.split('.');
+    let whole = parts.next().unwrap_or_default();
+    let fraction = parts.next();
+    if parts.next().is_some() || whole.is_empty() || !whole.chars().all(|c| c.is_ascii_digit()) { return false; }
+    if fraction.is_some_and(|f| f.is_empty() || f.len() > 7 || !f.chars().all(|c| c.is_ascii_digit())) { return false; }
+    let whole_value = whole.parse::<u128>().ok();
+    let fraction_nonzero = fraction.is_some_and(|f| f.chars().any(|c| c != '0'));
+    whole_value.is_some_and(|amount| amount > 0) || (whole_value == Some(0) && fraction_nonzero)
+}
 
 pub fn hash_bytes(input: &[u8]) -> String {
     const K:[u32;64]=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];

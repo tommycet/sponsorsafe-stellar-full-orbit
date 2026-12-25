@@ -77,6 +77,47 @@ fn operation_sources_must_be_absent() {
 }
 
 #[test]
+fn zero_balance_closeout_is_change_trust_then_merge_only() {
+    let cfg = config();
+    let inner = InnerTransaction {
+        format_version: 1,
+        network_passphrase: cfg.network_passphrase.clone(),
+        source: cfg.agent_public.clone(),
+        sequence: 9,
+        inner_fee_stroops: 200,
+        min_ledger: 20,
+        max_ledger: 30,
+        operation_sources: vec![None, None],
+        operations: vec![
+            Operation::ChangeTrust { asset_code: "USDC".into(), issuer: cfg.usdc_issuer.clone(), limit: "0".into(), source: None },
+            Operation::AccountMerge { destination: cfg.destination.clone(), source: None },
+        ],
+    };
+    assert!(inner.validate_shape(&cfg).is_ok());
+}
+
+#[test]
+fn payment_after_trustline_delete_is_rejected() {
+    let cfg = config();
+    let inner = InnerTransaction {
+        format_version: 1,
+        network_passphrase: cfg.network_passphrase.clone(),
+        source: cfg.agent_public.clone(),
+        sequence: 9,
+        inner_fee_stroops: 300,
+        min_ledger: 20,
+        max_ledger: 30,
+        operation_sources: vec![None, None, None],
+        operations: vec![
+            Operation::ChangeTrust { asset_code: "USDC".into(), issuer: cfg.usdc_issuer.clone(), limit: "0".into(), source: None },
+            Operation::Payment { asset_code: "USDC".into(), issuer: cfg.usdc_issuer.clone(), amount: "1.00".into(), destination: cfg.destination.clone(), source: None },
+            Operation::AccountMerge { destination: cfg.destination.clone(), source: None },
+        ],
+    };
+    assert!(inner.validate_shape(&cfg).is_err());
+}
+
+#[test]
 fn fee_bump_minimum_uses_both_constraints() {
     assert_eq!(minimum_fee_bid(3, 100, 300).unwrap(), 400);
     assert_eq!(minimum_fee_bid(3, 100, 401).unwrap(), 535);
@@ -91,8 +132,10 @@ fn hash_is_sha256_compatible() {
 fn success_evidence_requires_result_meta_and_accounting() {
     let evidence = SpikeEvidence {
         schema_version: "1.0".into(),
-        inner_hash: "inner".into(),
-        outer_hash: "outer".into(),
+        verification: "verified".into(),
+        result_meta_present: true,
+        inner_hash: "a".repeat(64),
+        outer_hash: "b".repeat(64),
         inclusion_ledger: 55,
         result_code: "tx_success".into(),
         payment_amount: Some("5.00".into()),

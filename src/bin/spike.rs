@@ -58,6 +58,8 @@ fn main() {
         .expect("fee minimum");
     let evidence = SpikeEvidence {
         schema_version: "1.0".into(),
+        verification: "simulated".into(),
+        result_meta_present: false,
         inner_hash,
         outer_hash: hash_bytes(b"offline outer envelope placeholder"),
         inclusion_ledger: 1_005,
@@ -69,7 +71,7 @@ fn main() {
         sponsor_after_num_sponsoring: 0,
     };
     // This object is a fixture for judge rehearsal. It is not a ledger claim.
-    evidence.validate_success().expect("fixture evidence shape");
+    evidence.validate_fixture().expect("fixture evidence shape");
     println!("offline fixture (simulated; no ledger submission)");
     println!("inner_hash={}", evidence.inner_hash);
     println!("minimum_fee_bid_stroops={minimum_bid}");
