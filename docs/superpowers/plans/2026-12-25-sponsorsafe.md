@@ -241,7 +241,7 @@ Current planning time: **2026-12-25 18:12 UTC**. The submission deadline is **20
 
 Do not build React, Vite runtime, generic provider/signer plugins, fleet analytics, generic account recovery, live sponsorship revoke execution, Soroban closeout, smart-account/ML-DSA features, authenticated enterprise approvals, hosted SaaS, KMS/HSM, broad fuzz/property/mutation suites, or a large dashboard. The first eight hours belong to the testnet spike; if it fails, revise the claim instead of adding abstractions.
 
-Muse reviews place the credible build range at **62–68 conditional**, with the latest Full Orbit-specific review at **67/100 conditional**; fixture-only behavior is below 50. These are execution targets, not an achieved score or a win guarantee. The strongest failure mode is spending the first day on XDR/signing and fixture provisioning without demonstrating the cooperative closeout.
+Muse reviews place the credible build range at **64–68 conditional**; the latest implementation audit scores the current fixture-only branch at **35/100** and raises it only after the live closeout and thin pause/permit demo pass. These are execution targets, not an achieved score or a win guarantee. The strongest failure mode is spending the first day on XDR/signing and fixture provisioning without demonstrating the cooperative closeout.
 
 ## Self-review
 
