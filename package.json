@@ -1,0 +1,13 @@
+{
+  "name": "sponsorsafe-stellar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "dependencies": { "@stellar/stellar-sdk": "17.5.0" },
+  "scripts": {
+    "demo": "node scripts/demo.mjs",
+    "verify": "node scripts/verify-proof.mjs",
+    "live:closeout": "node scripts/live-closeout.mjs"
+  }
+}

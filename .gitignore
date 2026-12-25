@@ -3,7 +3,10 @@ target/
 *.secret
 testnet-secrets/
 permit-store/
-.superpowers/sdd/
+node_modules/
+.cargo-home/
 *.xdr
 *.key
 *.pem
+*.md
+*.txt

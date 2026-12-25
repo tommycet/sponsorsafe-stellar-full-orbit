@@ -1,0 +1,41 @@
+{
+  "name": "SponsorSafe",
+  "event": "Stellar Hacks: Full Orbit",
+  "version": "0.1.0",
+  "description": "A scoped treasury adapter that reconciles one cooperative sponsored-account closeout from public Stellar evidence.",
+  "stack": {
+    "core": "Rust stable",
+    "live_adapter": "Node.js 22 + @stellar/stellar-sdk 17.5.0",
+    "console": "single Rust HTTP listener with embedded HTML"
+  },
+  "commands": {
+    "offline_tests": "cargo test --offline",
+    "live_proof_verify": "npm run verify",
+    "judge_demo": "npm run demo",
+    "console": "cargo run -- serve 127.0.0.1:8787",
+    "fresh_testnet_fixture": "npm run live:closeout -- provision && npm run live:closeout -- closeout"
+  },
+  "verified_demo": {
+    "network": "testnet",
+    "protocol": 30,
+    "operations": ["payment", "change_trust_zero", "account_merge"],
+    "outer_hash": "bbc2e64d1827c633bd86f2912863844fcb69e3f739f0628aa5aea4558b229e55",
+    "inner_hash": "816cca3a59046f6e684257d57313ec73623e41d0982335cd5a2fa26569f49d1a",
+    "explorer": "https://stellar.expert/explorer/testnet/tx/bbc2e64d1827c633bd86f2912863844fcb69e3f739f0628aa5aea4558b229e55",
+    "actual_fee_stroops": 400,
+    "sponsor_num_sponsoring_delta": 3,
+    "agent_absent_after": true
+  },
+  "boundary": "With agent cooperation, SponsorSafe controls only its own treasury path; it does not globally freeze an agent or revoke a transaction fee-bumped by another source.",
+  "demo_beats": [
+    "Show the sponsored agent's USDC and reserve exposure.",
+    "Show the exact three-operation closeout and sponsor fee source.",
+    "Show the public result/meta evidence, destination delta, account disappearance, and reserve-entry delta."
+  ],
+  "rubric": {
+    "working_product": 30,
+    "innovation": 25,
+    "market_fit": 25,
+    "code_quality": 20
+  }
+}

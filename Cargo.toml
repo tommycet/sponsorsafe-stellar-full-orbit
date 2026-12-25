@@ -8,9 +8,6 @@ license = "Apache-2.0"
 [lib]
 path = "src/lib.rs"
 
-[[bin]]
-name = "sponsorsafe-spike"
-path = "src/bin/spike.rs"
 
 [dependencies]
 
