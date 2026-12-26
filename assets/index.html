@@ -3,108 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SponsorSafe / Closeout evidence</title>
-  <style>
-    :root { color-scheme: dark; --bg:#0b0f14; --panel:#121820; --line:#263240; --text:#edf2f7; --muted:#9ba9b8; --mint:#6ce6b1; --amber:#ffca74; --red:#ff7f8c; }
-    * { box-sizing: border-box; }
-    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
-    main { max-width:1120px; margin:0 auto; padding:48px 24px 72px; }
-    header { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; margin-bottom:42px; }
-    .eyebrow { color:var(--mint); font:600 12px/1.2 ui-monospace, monospace; letter-spacing:.16em; text-transform:uppercase; }
-    h1 { margin:10px 0 10px; font-size:clamp(32px,6vw,66px); line-height:1.02; letter-spacing:-.05em; max-width:760px; }
-    .lede { color:var(--muted); max-width:650px; font-size:17px; }
-    .status { border:1px solid rgba(108,230,177,.45); color:var(--mint); border-radius:999px; padding:9px 13px; white-space:nowrap; font:600 12px ui-monospace, monospace; }
-    .grid { display:grid; grid-template-columns:repeat(12,1fr); gap:14px; }
-    .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:20px; }
-    .wide { grid-column:span 8; } .side { grid-column:span 4; } .full { grid-column:1/-1; }
-    .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.11em; }
-    .value { margin-top:7px; font-size:25px; letter-spacing:-.03em; }
-    .mono { font:12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap:anywhere; }
-    .timeline { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:16px; }
-    .step { border-top:2px solid var(--mint); padding-top:12px; }
-    .step b { display:block; margin-bottom:4px; }
-    .step span { color:var(--muted); font-size:13px; }
-    .checks { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:14px; }
-    .check { padding:12px; border:1px solid var(--line); border-radius:12px; color:var(--muted); }
-    .check strong { display:block; color:var(--mint); margin-bottom:3px; }
-    .controls { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
-    button { border:1px solid var(--line); background:#18232d; color:var(--text); border-radius:10px; padding:10px 13px; font:600 13px ui-monospace, monospace; cursor:pointer; }
-    button:hover { border-color:var(--mint); color:var(--mint); }
-    #gate-result { color:var(--muted); margin:14px 0 0; }
-    a { color:var(--mint); }
-    @media (max-width:760px) { header { display:block; } .status { display:inline-block; margin-top:20px; } .wide,.side { grid-column:1/-1; } .timeline,.checks { grid-template-columns:1fr; } }
-  </style>
+  <meta name="theme-color" content="#070708">
+  <title>SponsorSafe — Close it. Prove it.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://db.onlinewebfonts.com/c/8cb707a9b8a73f8a7403336b861c3074?family=BubbledotICG-FinePos" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main>
-    <header>
-      <div>
-        <div class="eyebrow">Stellar / treasury closeout</div>
-        <h1>Make the reserve change visible.</h1>
-        <div class="lede">SponsorSafe closes one sponsored account atomically when the agent cooperates, then reconciles the public ledger evidence a sponsor needs.</div>
-      </div>
-      <div class="status" id="status">LOADING EVIDENCE</div>
+  <div class="bg" aria-hidden="true">
+    <video class="bg-video" autoplay muted loop playsinline poster="/assets/logo.webp">
+      <source src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260809_012548_ef22562c-c0ae-4816-ad9d-f8922af4e6a7.mp4" type="video/mp4">
+    </video>
+    <div class="bg-wash"></div>
+    <div class="bg-grain"></div>
+  </div>
+
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="#run" aria-label="SponsorSafe home">
+        <span class="brand-mark"><img src="/assets/logo.webp" alt="" width="52" height="52"></span>
+        <span>SponsorSafe</span>
+      </a>
+      <nav class="nav-pill" aria-label="Primary navigation">
+        <a class="active" href="#run">Run</a>
+        <a href="#receipt">Receipt</a>
+        <a href="#controls">Controls</a>
+      </nav>
+      <div class="network-pill"><span class="network-dot"></span>Stellar testnet</div>
+      <button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
     </header>
-    <section class="grid">
-      <div class="card wide">
-        <div class="label">Atomic closeout</div>
-        <div class="timeline" id="timeline"></div>
-      </div>
-      <div class="card side">
-        <div class="label">Network</div><div class="value" id="network">—</div>
-        <div class="label" style="margin-top:18px">Actual fee</div><div class="value" id="fee">—</div>
-      </div>
-      <div class="card side">
-        <div class="label">USDC moved</div><div class="value" id="amount">—</div>
-        <div class="label" style="margin-top:18px">Reserve entries released</div><div class="value" id="released">—</div>
-      </div>
-      <div class="card wide">
-        <div class="label">Checks</div>
-        <div class="checks" id="checks"></div>
-      </div>
-      <div class="card full">
-        <div class="label">Scoped adapter control</div>
-        <p class="lede" style="font-size:14px">Pause applies only to this local treasury path. It cannot revoke a transaction another fee source already holds.</p>
-        <div class="controls">
-          <button data-action="pause">Pause ordinary requests</button>
-          <button data-action="ordinary">Try ordinary request</button>
-          <button data-action="closeout">Admit one closeout permit</button>
-          <button data-action="resume">Resume adapter</button>
+
+    <main class="hero" id="run">
+      <div class="hero-copy">
+        <p class="eyebrow">SAFE ACCOUNT CLOSEOUT</p>
+        <h1><span>Close it.</span><span>Prove it.</span></h1>
+        <p class="lede">Pause normal payments. Let one final account close through. Keep the Stellar receipt.</p>
+        <div class="hero-actions">
+          <span class="demo-note">One click · four checks · one public receipt.</span>
         </div>
-        <p id="gate-result">Adapter state loading…</p>
       </div>
-      <div class="card full">
-        <div class="label">Public transaction</div>
-        <p><a id="explorer" href="#" target="_blank" rel="noreferrer">Open in Stellar Expert</a></p>
-        <div class="label">Outer hash</div><p class="mono" id="outer">—</p>
-        <div class="label">Inner hash</div><p class="mono" id="inner">—</p>
-      </div>
+
+      <section class="guard-panel" id="controls" aria-labelledby="guard-title">
+        <div class="guard-head">
+          <div><p class="panel-kicker">WORKING PRODUCT</p><h2 id="guard-title">Guard run</h2></div>
+          <span class="guard-status" id="guard-status" role="status" aria-live="polite"><i></i>Ready</span>
+        </div>
+        <p class="guard-summary">Pause normal spend. Let one final closeout through. Stop the replay.</p>
+        <p class="guard-limit">The pause covers treasury payments. The agent signs the final closeout.</p>
+        <ol class="guard-steps" aria-live="polite">
+          <li class="guard-step current" data-step="0"><span class="step-number">01</span><span class="step-body"><strong>Pause spend</strong><small>ordinary payments stop</small></span><span class="step-state">ready</span></li>
+          <li class="guard-step" data-step="1"><span class="step-number">02</span><span class="step-body"><strong>Block ordinary</strong><small>the request is denied</small></span><span class="step-state">waiting</span></li>
+          <li class="guard-step" data-step="2"><span class="step-number">03</span><span class="step-body"><strong>Allow one closeout</strong><small>the permit runs once</small></span><span class="step-state">waiting</span></li>
+          <li class="guard-step" data-step="3"><span class="step-number">04</span><span class="step-body"><strong>Block replay</strong><small>the same permit stops</small></span><span class="step-state">waiting</span></li>
+        </ol>
+        <div class="guard-foot">
+          <button class="primary-action compact" id="run-demo-panel" type="button">Run guard demo <span aria-hidden="true">↗</span></button>
+          <span class="key-hint"><kbd>Enter</kbd> to run</span>
+          <span class="run-message" id="run-message">Ready to show the boundary.</span>
+        </div>
+      </section>
+    </main>
+
+    <section class="receipt-row" id="receipt" aria-label="Verified Stellar testnet receipt">
+      <div class="receipt-label"><span class="receipt-dot"></span><span>Verified testnet receipt</span></div>
+      <div class="receipt-item"><strong>Payment → ChangeTrust(0) → AccountMerge</strong><small>one atomic closeout</small></div>
+      <div class="receipt-item"><strong>12.34 USDC</strong><small>returned to treasury</small></div>
+      <div class="receipt-item"><strong>400 stroops</strong><small>actual network fee</small></div>
+      <div class="receipt-item"><strong>3 → 0</strong><small>sponsor numSponsoring</small></div>
+      <a class="receipt-link" id="receipt-link" href="https://stellar.expert/explorer/testnet/tx/05ca16abe8bd756c352cd666d76defb6f9d97e486da8ce8dc73fbede7feb3c26" target="_blank" rel="noreferrer">Open proof ↗</a>
     </section>
-  </main>
-  <script>
-    const set = (id, value) => document.getElementById(id).textContent = value;
-    fetch('/api/proof').then(r => r.json()).then(p => {
-      const verified = p.verification === 'verified';
-      set('status', verified ? 'VERIFIED / TESTNET' : 'SIMULATED');
-      set('network', `${p.network} / Protocol ${p.protocol}`);
-      set('fee', `${p.actual_fee_stroops} stroops`);
-      set('amount', `${p.payment_amount} ${p.asset}`);
-      set('released', p.sponsor_num_sponsoring_delta);
-      set('outer', p.outer_hash); set('inner', p.inner_hash);
-      const explorer = document.getElementById('explorer'); explorer.href = p.explorer; explorer.textContent = `Open ${p.outer_hash.slice(0,12)}… in Stellar Expert`;
-      document.getElementById('timeline').innerHTML = p.operations.map((step, i) => `<div class="step"><b>${i+1}. ${step.replaceAll('_',' ')}</b><span>${i === 0 ? 'Exact asset amount' : i === 1 ? 'Trustline removed' : 'Account disappears'}</span></div>`).join('');
-      const checks = [['Result + metadata', p.result_meta_present], ['Agent absent', p.agent_absent_after], ['Source fields absent', p.source_absent], ['Sponsor paid', p.fee_source === p.sponsor]];
-      document.getElementById('checks').innerHTML = checks.map(([name, ok]) => `<div class="check"><strong>${ok ? 'PASS' : 'REVIEW'}</strong>${name}</div>`).join('');
-    }).catch(() => set('status','EVIDENCE UNAVAILABLE'));
-    const gateResult = document.getElementById('gate-result');
-    const callGate = async (action) => {
-      const path = action === 'pause' ? '/api/pause' : action === 'resume' ? '/api/resume' : `/api/request/${action}`;
-      const response = await fetch(path, { method: 'POST' });
-      const body = await response.json();
-      gateResult.textContent = `${body.decision} · paused=${body.state.paused} · closeout_consumed=${body.state.closeout_consumed}`;
-    };
-    document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => callGate(button.dataset.action)));
-    fetch('/api/state').then(r => r.json()).then(state => { gateResult.textContent = `ready · paused=${state.paused} · closeout_consumed=${state.closeout_consumed}`; });
-  </script>
+  </div>
+
+  <div class="mobile-menu" hidden><a href="#run">Run</a><a href="#receipt">Receipt</a><a href="#controls">Controls</a></div>
+  <script src="/main.js" defer></script>
 </body>
 </html>

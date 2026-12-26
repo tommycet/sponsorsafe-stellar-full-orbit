@@ -18,3 +18,14 @@ fn unverified_closeout_cannot_be_admitted() {
     gate.pause();
     assert_eq!(gate.decide(RequestKind::Closeout), Decision::DeniedUnverified);
 }
+
+#[test]
+fn reset_rearms_the_local_demo_without_changing_proof_status() {
+    let mut gate = Gate::new(true);
+    gate.pause();
+    assert_eq!(gate.decide(RequestKind::Closeout), Decision::AllowedCloseout);
+    gate.reset();
+    assert!(!gate.paused());
+    assert!(!gate.closeout_consumed());
+    assert!(gate.proof_verified());
+}

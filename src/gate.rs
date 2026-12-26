@@ -15,6 +15,7 @@ impl Gate {
     pub const fn proof_verified(self) -> bool { self.proof_verified }
     pub fn pause(&mut self) { self.paused = true; }
     pub fn resume(&mut self) { self.paused = false; }
+    pub fn reset(&mut self) { self.paused = false; self.closeout_consumed = false; }
     pub fn decide(&mut self, kind: RequestKind) -> Decision {
         match kind {
             RequestKind::Ordinary if self.paused => Decision::DeniedPaused,

@@ -4,6 +4,9 @@ use std::net::{TcpListener, TcpStream};
 use sponsorsafe::gate::{Decision, Gate, RequestKind};
 
 const INDEX: &str = include_str!("../assets/index.html");
+const STYLES: &str = include_str!("../assets/styles.css");
+const SCRIPT: &str = include_str!("../assets/main.js");
+const LOGO: &[u8] = include_bytes!("../assets/logo.webp");
 const PROOF_PATH: &str = "artifacts/live-proof.json";
 const GATE_PATH: &str = "permit-store/gate.json";
 
@@ -43,11 +46,16 @@ fn decision_name(decision: Decision) -> &'static str {
 }
 
 fn response(status: &str, content_type: &str, body: &str) -> Vec<u8> {
-    format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
-        body.as_bytes().len()
-    )
-    .into_bytes()
+    response_bytes(status, content_type, body.as_bytes())
+}
+
+fn response_bytes(status: &str, content_type: &str, body: &[u8]) -> Vec<u8> {
+    let mut head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    ).into_bytes();
+    head.extend_from_slice(body);
+    head
 }
 
 fn handle(mut stream: TcpStream, gate: &mut Gate) {
@@ -57,13 +65,20 @@ fn handle(mut stream: TcpStream, gate: &mut Gate) {
     let mut request_line = request.lines().next().unwrap_or("GET / HTTP/1.1").split_whitespace();
     let method = request_line.next().unwrap_or("GET");
     let path = request_line.next().unwrap_or("/");
+    if method == "GET" && path == "/assets/logo.webp" {
+        let _ = stream.write_all(&response_bytes("200 OK", "image/webp", LOGO));
+        return;
+    }
     let (status, content_type, body) = match (method, path) {
+        ("POST", "/api/reset") => { gate.reset(); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"rearmed\",\"state\":{}}}", gate.json())) }
         ("POST", "/api/pause") => { gate.pause(); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"paused\",\"state\":{}}}", gate.json())) }
         ("POST", "/api/resume") => { gate.resume(); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"resumed\",\"state\":{}}}", gate.json())) }
         ("POST", "/api/request/ordinary") => { let decision = gate.decide(RequestKind::Ordinary); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"{}\",\"state\":{}}}", decision_name(decision), gate.json())) }
         ("POST", "/api/request/closeout") => { let decision = gate.decide(RequestKind::Closeout); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"{}\",\"state\":{}}}", decision_name(decision), gate.json())) }
         ("GET", "/api/state") => ("200 OK", "application/json; charset=utf-8", gate.json()),
         ("GET", "/") | ("GET", "/index.html") => ("200 OK", "text/html; charset=utf-8", INDEX.to_string()),
+        ("GET", "/styles.css") => ("200 OK", "text/css; charset=utf-8", STYLES.to_string()),
+        ("GET", "/main.js") => ("200 OK", "text/javascript; charset=utf-8", SCRIPT.to_string()),
         ("GET", "/api/proof") => ("200 OK", "application/json; charset=utf-8", proof_json()),
         _ => ("404 Not Found", "text/plain; charset=utf-8", "Not found".to_string()),
     };
