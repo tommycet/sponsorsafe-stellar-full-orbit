@@ -1,11 +1,14 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::process::Command;
 use sponsorsafe::gate::{Decision, Gate, RequestKind};
 
 const INDEX: &str = include_str!("../assets/index.html");
 const STYLES: &str = include_str!("../assets/styles.css");
 const SCRIPT: &str = include_str!("../assets/main.js");
+const RECEIPT: &str = include_str!("../assets/receipt.html");
+const RECEIPT_SCRIPT: &str = include_str!("../assets/receipt.js");
 const LOGO: &[u8] = include_bytes!("../assets/logo.webp");
 const PROOF_PATH: &str = "artifacts/live-proof.json";
 const GATE_PATH: &str = "permit-store/gate.json";
@@ -33,6 +36,22 @@ fn persist_gate(gate: Gate) {
     let _ = fs::create_dir_all("permit-store");
     let temp = format!("{GATE_PATH}.tmp");
     if fs::write(&temp, gate.json()).is_ok() { let _ = fs::rename(temp, GATE_PATH); }
+}
+
+fn verify_public_proof() -> (String, String, String) {
+    let result = Command::new("node").args(["scripts/verify-proof.mjs"]).output();
+    match result {
+        Ok(output) if output.status.success() => (
+            "200 OK".to_string(),
+            "application/json; charset=utf-8".to_string(),
+            String::from_utf8_lossy(&output.stdout).to_string(),
+        ),
+        Ok(output) => {
+            let detail = String::from_utf8_lossy(&output.stderr).replace(['\\', '"', '\n', '\r'], " ");
+            ("502 Bad Gateway".to_string(), "application/json; charset=utf-8".to_string(), format!(r#"{{"verified":false,"error":"{}"}}"#, detail.trim()))
+        }
+        Err(error) => ("503 Service Unavailable".to_string(), "application/json; charset=utf-8".to_string(), format!(r#"{{"verified":false,"error":"{}"}}"#, error.to_string().replace(['\\', '"'], " "))),
+    }
 }
 
 fn decision_name(decision: Decision) -> &'static str {
@@ -69,6 +88,11 @@ fn handle(mut stream: TcpStream, gate: &mut Gate) {
         let _ = stream.write_all(&response_bytes("200 OK", "image/webp", LOGO));
         return;
     }
+    if method == "GET" && path == "/api/verify" {
+        let (status, content_type, body) = verify_public_proof();
+        let _ = stream.write_all(&response(&status, &content_type, &body));
+        return;
+    }
     let (status, content_type, body) = match (method, path) {
         ("POST", "/api/reset") => { gate.reset(); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"rearmed\",\"state\":{}}}", gate.json())) }
         ("POST", "/api/pause") => { gate.pause(); persist_gate(*gate); ("200 OK", "application/json; charset=utf-8", format!("{{\"decision\":\"paused\",\"state\":{}}}", gate.json())) }
@@ -79,6 +103,8 @@ fn handle(mut stream: TcpStream, gate: &mut Gate) {
         ("GET", "/") | ("GET", "/index.html") => ("200 OK", "text/html; charset=utf-8", INDEX.to_string()),
         ("GET", "/styles.css") => ("200 OK", "text/css; charset=utf-8", STYLES.to_string()),
         ("GET", "/main.js") => ("200 OK", "text/javascript; charset=utf-8", SCRIPT.to_string()),
+        ("GET", "/receipt") | ("GET", "/receipt.html") => ("200 OK", "text/html; charset=utf-8", RECEIPT.to_string()),
+        ("GET", "/receipt.js") => ("200 OK", "text/javascript; charset=utf-8", RECEIPT_SCRIPT.to_string()),
         ("GET", "/api/proof") => ("200 OK", "application/json; charset=utf-8", proof_json()),
         _ => ("404 Not Found", "text/plain; charset=utf-8", "Not found".to_string()),
     };

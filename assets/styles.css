@@ -66,6 +66,42 @@ h2 { margin: 0; font-size: clamp(25px,3vw,38px); letter-spacing: -.055em; font-w
 .receipt-link { justify-self: end; color: var(--ink); font-size: 11px; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(244,242,237,.38); transition: color .2s ease; } .receipt-link:hover { color: var(--orange); }
 .mobile-menu { position: fixed; z-index: 5; top: 78px; left: 18px; right: 18px; display: grid; gap: 4px; padding: 18px; border: 1px solid rgba(0,0,0,.1); border-radius: 22px; background: rgba(255,255,255,.95); color: #151517; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .mobile-menu[hidden] { display: none; } .mobile-menu a { padding: 13px 12px; font-size: 15px; }
+.receipt-page { overflow: visible; }
+.receipt-main { display: grid; grid-template-columns: minmax(260px,.72fr) minmax(480px,1.28fr); align-items: center; gap: clamp(36px,8vw,132px); width: min(1160px,100%); margin: auto; }
+.receipt-intro { max-width: 440px; animation: reveal .85s .12s cubic-bezier(.22,1,.36,1) both; }
+.receipt-intro h1 { font-size: clamp(50px,6.5vw,88px); }
+.proof-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 28px; }
+.proof-actions .primary-action { text-decoration: none; }
+.proof-refresh { min-height: 40px; padding: 10px 14px; border: 1px solid rgba(244,242,237,.34); border-radius: 999px; background: rgba(7,7,8,.42); color: var(--ink); cursor: pointer; font-size: 12px; transition: background .2s ease,transform .2s ease; }
+.proof-refresh:hover { background: rgba(7,7,8,.7); transform: translateY(-1px); }
+.proof-refresh:disabled { cursor: wait; opacity: .65; }
+.proof-status { flex-basis: 100%; color: var(--quiet); font-size: 11px; line-height: 1.4; }
+.proof-panel { border: 1px solid rgba(255,255,255,.55); border-radius: 24px; color: var(--panel-ink); background: var(--panel); box-shadow: 0 24px 80px rgba(0,0,0,.26); backdrop-filter: blur(10px); overflow: hidden; animation: reveal .85s .2s cubic-bezier(.22,1,.36,1) both; }
+.proof-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 26px; border-bottom: 1px solid var(--panel-line); }
+.proof-badge { display: inline-flex; align-items: center; gap: 8px; color: var(--panel-green); font-size: 12px; white-space: nowrap; }
+.proof-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--panel-green); }
+.proof-badge.checking { color: var(--orange); } .proof-badge.checking i { background: var(--orange); }
+.proof-badge.error { color: #b83232; } .proof-badge.error i { background: #b83232; }
+.proof-flow { display: flex; align-items: center; gap: 10px; padding: 22px 26px 14px; color: var(--panel-ink); font: 500 13px ui-monospace,monospace; }
+.proof-flow span { padding: 8px 10px; border: 1px solid var(--panel-line); border-radius: 8px; background: rgba(255,255,255,.45); }
+.proof-flow b { color: var(--panel-quiet); font-weight: 400; }
+.proof-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0 26px 22px; border: 1px solid var(--panel-line); background: var(--panel-line); }
+.proof-item { min-height: 112px; padding: 17px; background: rgba(255,255,255,.34); }
+.proof-item small,.proof-meta small { display: block; color: var(--panel-quiet); font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
+.proof-item strong { display: block; margin-top: 12px; color: var(--panel-ink); font-size: 21px; letter-spacing: -.04em; }
+.proof-item span { display: block; margin-top: 5px; color: var(--panel-quiet); font-size: 11px; }
+.proof-meta { display: grid; grid-template-columns: 1fr .55fr; gap: 18px; padding: 16px 26px 20px; border-top: 1px solid var(--panel-line); }
+.proof-meta code { display: block; overflow: hidden; margin-top: 7px; color: var(--panel-muted); font: 11px ui-monospace,monospace; text-overflow: ellipsis; white-space: nowrap; }
+.receipt-footnote { width: min(1160px,100%); margin: 0 auto; padding: 0 0 4px; color: var(--quiet); font-size: 11px; animation: reveal .85s .38s cubic-bezier(.22,1,.36,1) both; }
+@media (max-width:980px) { .receipt-main { gap: 42px; grid-template-columns: .65fr 1.35fr; } }
+@media (max-width:720px) {
+  .receipt-page { min-height: 100dvh; height: auto; overflow: visible; }
+  .receipt-main { display: flex; flex-direction: column; align-items: stretch; gap: 24px; margin: 46px auto 24px; }
+  .receipt-intro { max-width: none; } .receipt-intro h1 { font-size: clamp(48px,16vw,80px); }
+  .proof-panel { width: 100%; } .proof-panel-head { padding: 18px; } .proof-flow { flex-wrap: wrap; padding: 18px 18px 12px; font-size: 11px; } .proof-flow span { padding: 7px 8px; }
+  .proof-grid { margin: 0 18px 18px; } .proof-item { min-height: 100px; padding: 13px; } .proof-item strong { font-size: 18px; }
+  .proof-meta { grid-template-columns: 1fr; padding: 15px 18px 18px; gap: 14px; } .receipt-footnote { padding-bottom: 24px; }
+}
 @keyframes slide-down { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes reveal { from { opacity: 0; transform: translateY(22px) scale(.98); filter: blur(6px); } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); } }
 @media (max-width:980px) { .hero { gap: 42px; grid-template-columns: .65fr 1.35fr; } .receipt-row { grid-template-columns: 1fr 1.5fr repeat(3,.7fr); } .receipt-link { grid-column: 1 / -1; justify-self: start; } }

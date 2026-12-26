@@ -36,6 +36,22 @@ npm run live:closeout -- closeout
 npm run verify
 ```
 
+## What actually runs
+
+The live adapter is `scripts/live-closeout.mjs`. `provision` creates disposable
+Testnet accounts and sponsored reserves. `closeout` builds the agent-signed
+inner transaction, wraps it in a sponsor fee bump, submits it to Horizon, waits
+for inclusion, and writes the proof artifact. `npm run verify` re-queries the
+public ledger and checks the XDR, operation order, signatures, fee source, and
+final account state.
+
+The homepage's `Run guard demo` exercises the local policy boundary in
+`src/gate.rs`: ordinary requests pause, one closeout permit is admitted, and a
+replay is rejected. It intentionally does not submit a new transaction. The
+`/receipt` page is the live proof view; its `Recheck public proof` button runs
+the verifier against Horizon and displays the result only when that public
+check passes.
+
 Never commit `testnet-secrets/`. The verifier decodes the included envelope XDR,
 checks the exact operation and asset fields, checks implicit operation sources,
 fee source, signatures, ledger bounds, result/meta presence, and confirms the
